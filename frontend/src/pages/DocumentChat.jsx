@@ -85,6 +85,7 @@ export default function DocumentChat() {
 
   return <Workspace section="Document chat" action={<button className="desk-icon" aria-label="End chat" title="End chat and delete documents" onClick={endChat} disabled={!!busy}><LogoutOutlined /></button>}>
     <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-4 sm:px-8">
+      <div className="chat-scroll flex min-h-0 flex-1 flex-col">
       <header className="desk-line flex shrink-0 flex-wrap items-center justify-between gap-3 border-b py-4 sm:py-6">
         <div className="min-w-0"><h1 className="desk-title text-3xl sm:text-4xl">Document chat</h1>
           {receipt && <p className="desk-muted mt-1 text-xs">Latest upload: {formatSize(receipt.bytes)} · ready in {receipt.seconds.toFixed(1)} s</p>}</div>
@@ -100,6 +101,7 @@ export default function DocumentChat() {
           {message.sources?.some((_, position) => message.text.includes(`[${position + 1}]`)) && <ul aria-label="Cited sources" className="desk-muted mt-3 text-xs">{message.sources.map((source, position) => message.text.includes(`[${position + 1}]`) && <li className="break-all" key={position}>[{position + 1}] {source.source}{source.page ? `, p. ${source.page}` : ''}</li>)}</ul>}
         </article>)}<div ref={bottom} />
       </section>
+      </div>
       <form className="desk-line desk-paper mb-3 mt-2 flex shrink-0 items-center gap-1 rounded-md border p-1.5 sm:mb-5" onSubmit={event => {event.preventDefault(); reply('qa');}}>
         <input ref={picker} className="hidden" type="file" multiple accept={Object.values(acceptedTypes).flat().join(',')} onChange={attach} aria-label="Attach documents" />
         <button type="button" className="desk-icon" title="Add documents" aria-label="Add documents" disabled={!!busy} onClick={() => picker.current.click()}><AttachFile /></button>

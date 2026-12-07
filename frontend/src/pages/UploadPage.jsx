@@ -65,7 +65,7 @@ export default function UploadPage() {
           <button className="desk-icon" title="Remove file" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => setFiles(files.filter((_, position) => position !== index))}><Close fontSize="small" /></button>
         </li>)}</ul>
         {!files.length && <p className="desk-muted py-4 text-sm">No files selected.</p>}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3"><span className="desk-muted text-sm" role="status">{busy ? stage === 'Indexing' ? 'Indexing document text…' : `Uploading ${Math.round(progress)}%` : files.length ? formatSize(files.reduce((total,file) => total + file.size, 0)) : ''}</span>
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><span className="desk-muted text-sm empty:hidden sm:empty:block" role="status">{busy ? stage === 'Indexing' ? 'Indexing document text…' : `Uploading ${Math.round(progress)}%` : files.length ? formatSize(files.reduce((total,file) => total + file.size, 0)) : ''}</span>
           <button className="desk-action desk-primary" onClick={upload} disabled={busy || !files.length}>Open document chat <ArrowForward fontSize="small" /></button></div>
       </section>
     </Workspace>
