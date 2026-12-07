@@ -45,12 +45,7 @@ const ChatPage = () => {
   const handleSummarize = async () => {
     setLoading(true);
     try {
-      const BACKEND_URL =
-        window.location.hostname === "localhost"
-          ? "http://localhost:8000"
-          : "https://smartdoc-ai-4xyh.onrender.com";
-
-      const response = await fetch(`${BACKEND_URL}/api/v1/summarize`, {
+      const response = await fetch(`${api.defaults.baseURL}/api/v1/summarize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ collection_name: "docubot_collection" }),

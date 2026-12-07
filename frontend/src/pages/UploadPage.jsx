@@ -356,7 +356,7 @@ const UploadPage = () => {
               id="file-upload"
               type="file"
               multiple
-              accept=".pdf,.doc,.docx,.txt"
+              accept=".pdf,.docx,.txt"
               onChange={handleFileSelect}
               style={{ display: 'none' }}
             />
