@@ -1,4 +1,6 @@
+from io import BytesIO
 from fastapi import APIRouter, UploadFile, File, HTTPException
+import gc
 from typing import List
 from services.rag import load_document, split_documents, create_embeddings_and_store
 
@@ -20,7 +22,8 @@ def upload_document(files: List[UploadFile] = File(...)):
 
         # Unhandled exceptions bypass CORSMiddleware, so convert them to HTTPException.
         try:
-            documents = load_document(file.file, file_extension)
+            file_stream = BytesIO(file.file.read())
+            documents = load_document(file_stream, file_extension)
             split_docs = split_documents(documents)
             if not split_docs:
                 raise HTTPException(
@@ -33,5 +36,7 @@ def upload_document(files: List[UploadFile] = File(...)):
         except Exception as e:
             print("🔥 UPLOAD ERROR:", repr(e))
             raise HTTPException(status_code=500, detail=f"Failed to process '{file.filename}': {e}")
+        finally:
+            gc.collect()
 
     return {"message": "Documents uploaded and processed successfully!"}
