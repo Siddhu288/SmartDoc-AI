@@ -15,6 +15,4 @@ frontend/dist/
 frontend/.vite/
 
 # Generated application data
-app/db/chroma_db/
-uploaded_docs/*
-!uploaded_docs/.gitkeep
+app/chroma_data/

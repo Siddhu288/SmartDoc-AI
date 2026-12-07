@@ -1,47 +1,25 @@
-from fastapi import FastAPI, Request, HTTPException
-from fastapi import FastAPI, Request
+import logging
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from db.chroma_store import get_chroma_client
-from routers import upload, qa, summarize
 
-app = FastAPI()
+from routers import chat, documents
 
-# CORS configuration
-origins = [
-    "http://localhost:5173",
-    "https://smartdoc-ai-alpha.vercel.app" # FastAPI development server (if serving frontend from here)
-]
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
 
+app = FastAPI(title="SmartDoc AI API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "https://smartdoc-ai-alpha.vercel.app"],
     allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type"],
+    expose_headers=["X-Sources"],
 )
+app.include_router(documents.router, prefix="/api/v1")
+app.include_router(chat.router, prefix="/api/v1")
 
-app.include_router(upload.router, prefix="/api/v1")
-app.include_router(qa.router, prefix="/api/v1")
-app.include_router(summarize.router, prefix="/api/v1")
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-@app.get("/")
-async def root(request: Request):
-    return {"message": "Welcome to DocuBot AI!"}
-
-@app.delete("/api/v1/delete_collection")
-async def delete_collection():
-    client = get_chroma_client()
-    try:
-        collections = client.list_collections()
-        if any(c.name == "docubot_collection" for c in collections):
-            client.delete_collection("docubot_collection")
-            return {"message": "Collection deleted successfully"}
-        else:
-            return {"message": "No collection to delete"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error deleting collection: {str(e)}")

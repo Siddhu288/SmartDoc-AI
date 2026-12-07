@@ -31,60 +31,28 @@ SmartDoc AI is a full-stack application that leverages advanced AI to help users
 - **Framework**: FastAPI (Python)
 - **Vector Database**: ChromaDB
 - **LLM Integration**: Google Generative AI (Gemini)
-- **Document Processing**: PyPDF2, python-docx
-- **Text Splitting**: LangChain
+- **Document Processing**: pypdfium2, python-docx, UTF-8 text
+- **Text Splitting**: Overlapping passages, with PDF page boundaries preserved
 - **API Documentation**: Swagger/OpenAPI
 
 ## Project Structure
 
 ```
-smartdoc-ai/
-├── app/                           # FastAPI backend
-│   ├── db/
-│   │   ├── __init__.py
-│   │   └── chroma_store.py       # Vector store configuration
-│   ├── routers/
-│   │   ├── upload.py             # File upload endpoint
-│   │   ├── qa.py                 # Q&A endpoint
-│   │   └── summarize.py          # Document summarization endpoint
-│   ├── services/
-│   │   ├── __init__.py
-│   │   └── rag.py                # RAG pipeline & embeddings
-│   ├── main.py                   # FastAPI app initialization
-│   └── runtime.txt               # Python version specification
-│
-├── frontend/                      # React frontend
-│   ├── src/
-│   │   ├── components/
-│   │   │   └── ChatUI.jsx        # Chat message display
-│   │   ├── contexts/
-│   │   │   └── ThemeContext.jsx  # Dark/light mode context
-│   │   ├── pages/
-│   │   │   ├── HomePage.jsx      # Landing page
-│   │   │   ├── UploadPage.jsx    # Document upload interface
-│   │   │   ├── ChatPage.jsx      # Chat & Q&A interface
-│   │   │   └── FileUploadButton.jsx # Reusable upload component
-│   │   ├── api.js                # Axios configuration
-│   │   ├── App.jsx               # Main app component
-│   │   ├── main.jsx              # React entry point
-│   │   └── index.css             # Global styles
-│   ├── public/
-│   │   └── vite.svg              # App icon
-│   ├── package.json
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   └── postcss.config.js
-│
-├── .gitignore                    # Git ignore rules
-└── README.md                     # This file
+app/routers/       Upload and collection lifecycle; Q&A and summaries
+app/services/      Document parsing, Gemini calls and Chroma persistence
+app/main.py        FastAPI routes and CORS
+app/Dockerfile     Python 3.11 deployment image
+frontend/src/      React pages, workspace controls and API client
+render.yaml        Backend service blueprint
+frontend/vercel.json  Frontend SPA routing
 ```
 
 ## Getting Started
 
 ### Prerequisites
 
-- **Python 3.11+** (for backend)
-- **Node.js 18+** (for frontend)
+- **Python 3.11** (or Docker for the backend)
+- **Node.js 22.12+** (for the frontend)
 - **npm or yarn** (package manager)
 - **Google Gemini API Key** (for AI features)
 
@@ -103,7 +71,7 @@ smartdoc-ai/
 
 3. **Install dependencies:**
    ```bash
-   pip install fastapi uvicorn python-multipart chromadb langchain langchain-google-genai PyPDF2 python-docx python-dotenv
+   pip install -r requirements.txt
    ```
 
 4. **Set up environment variables:**
@@ -129,7 +97,7 @@ smartdoc-ai/
 
 2. **Install dependencies:**
    ```bash
-   npm install
+   npm ci
    ```
 
 3. **Set up environment variables:**
@@ -158,30 +126,29 @@ smartdoc-ai/
 ### API Endpoints
 
 **POST `/api/v1/upload`**
-- Upload documents for processing
+- Multipart fields: `files` (repeatable) and `collection_id` (a UUID). Reuse the UUID for follow-ups, attachments and summaries. The browser does this automatically.
 - Accepts: PDF, DOCX, TXT files
-- Returns: Success message
+- Returns file metadata, chunk count and server processing time in seconds. Chat also shows browser-observed time to readiness.
 
 **POST `/api/v1/qa`**
 - Ask questions about uploaded documents
-- Body: `{ "query": "Your question here", "collection_name": "docubot_collection" }`
-- Returns: `{ "answer": "AI generated answer" }`
+- Body: `{ "query": "Who approved it?", "collection_id": "93f0cc71-2940-41ce-b6ff-e934ce496e11", "history": [{"role": "user", "content": "What was the Zephyr budget?"}] }`
+- Returns a plain-text stream. `X-Sources` maps numbered citations to filenames and PDF pages. History is optional, bounded to four turns, and is not evidence.
 
 **POST `/api/v1/summarize`**
 - Generate a summary of all uploaded documents
-- Body: `{ "collection_name": "docubot_collection" }`
+- Body: `{ "collection_id": "93f0cc71-2940-41ce-b6ff-e934ce496e11" }`
 - Returns: Streaming text response
 
-**DELETE `/api/v1/delete_collection`**
-- Clear all uploaded documents
-- Returns: Success message
+**DELETE `/api/v1/collections/{collection_id}`**
+- Delete this chat's indexed documents. Returns `204`.
 
 ## Key Technologies Explained
 
 ### RAG (Retrieval-Augmented Generation)
 The backend uses RAG to combine document embeddings with LLM capabilities:
 1. Documents are split into chunks
-2. Chunks are embedded using Google's text-embedding-004 model
+2. Chunks are embedded using Google's Gemini embedding model
 3. Embeddings are stored in ChromaDB (vector database)
 4. When users ask questions, relevant chunks are retrieved
 5. The LLM generates answers based on retrieved context
@@ -191,15 +158,18 @@ A lightweight vector database that stores document embeddings and enables semant
 
 ### Google Generative AI (Gemini)
 Powers both embeddings and text generation:
-- **Gemini-2.5-flash**: Fast, efficient LLM for Q&A and summarization
-- **text-embedding-004**: High-quality embeddings for semantic search
+- **gemini-3.5-flash-lite**: Default generation model. Up to five chunks fit directly in the answer prompt. Larger collections retrieve the five nearest passages; if query embedding is rate-limited, the server ranks keyword matches from that collection instead.
+- **gemini-embedding-2**: Separate 768-dimensional vectors for document passages and questions. Re-upload old documents when migrating from the previous embedding model.
 
 ## Environment Variables
 
 ### Backend (.env)
 ```env
 GEMINI_API_KEY=your_google_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
+
+Only the key is required. Set it on the backend, never in a `VITE_` variable. If Google reports `API_KEY_INVALID`, replace the key in the backend environment and restart or redeploy. A `429` indicates a project quota or rate limit, not a document parsing error. Check [Google's model list](https://aistudio.google.com/docs/models) when overriding models. The Render free service can also take time to wake up before the first response.
 
 ### Frontend (.env.local)
 ```env
@@ -209,34 +179,33 @@ VITE_API_URL=https://your-backend-url.com  # Production
 
 ## Deployment
 
-### Backend (Render/Heroku)
-1. Push code to GitHub
-2. Connect repository to deployment platform
-3. Set environment variables in platform dashboard
-4. Deploy
+### Backend (Render)
+The blueprint uses the Docker runtime with `app` as its root. Keep the Dockerfile and `.dockerignore`; the latter excludes local secrets and vector data. Set `GEMINI_API_KEY` in Render. The container uses Render's `PORT` and exposes `/health`. On the free plan, its local Chroma data is ephemeral: upload again after the instance loses its filesystem. For durable storage set `CHROMA_PATH` to a mounted persistent disk on a supported plan.
 
-### Frontend (Vercel/Netlify)
+### Frontend (Vercel)
 1. Push code to GitHub
 2. Connect frontend folder to Vercel/Netlify
 3. Set `VITE_API_URL` environment variable
 4. Deploy
 
+Use the Vite preset, build command `npm run build` and output directory `dist`. Deploy the frontend and backend changes together: the old `collection_name` contract is not compatible with this version. Docker is not used by Vercel.
+
 ## File Upload Limits
 
-- **Maximum file size**: Depends on server configuration (default: ~50MB)
+- **Maximum file size**: 20 MiB per file; up to five files per upload and 600 chunks per collection
 - **Supported formats**: PDF, DOCX, TXT
 - **Concurrent uploads**: Multiple files supported
 
 ## Performance Optimization
 
-- **Chunk size**: 1000 tokens with 200 token overlap
+- **Chunk size**: Up to 3,200 characters with up to 200 characters of overlap. PDF chunks stay on one page. Duplicate chunks in the same collection do not incur another embedding request.
 - **Streaming responses**: Real-time streaming for summarization
 - **Lazy loading**: Components load on demand
-- **Caching**: API responses cached where applicable
+- **Measured upload-to-ready** (synthetic files, localhost backend, real Gemini, one run): TXT 5 KiB / 2.56 s; DOCX 37 KiB / 1.72 s; PDF 10 pages, 9 KiB / 1.02 s; PDF 50 pages, 42 KiB / 2.34 s. Extracted text, quota windows, bandwidth and Render cold starts matter more than compressed file size; these are not production guarantees.
 
 ## Known Limitations
 
-- ⚠️ Collection is reset on each new upload session
+- Each new upload session gets a new collection. End Chat deletes that collection. A UUID is a bearer identifier, not authentication.
 - ⚠️ No user authentication (single-session usage)
 - ⚠️ Document size affects processing time
 - ⚠️ Requires active Google Gemini API subscription

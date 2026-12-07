@@ -1,3 +1,23 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+.workspace { --paper: #fff; --ground: #f7f8fa; --ink: #202429; --muted: #59636d; --line: #d3d9de; --accent: #393ea8; --tint: #e9ebfb; --good: #246653; color: var(--ink); background: var(--ground); font-family: 'Segoe UI', sans-serif; }
+.dark .workspace { --paper: #21262a; --ground: #191d20; --ink: #edf0f2; --muted: #b2bcc2; --line: #424a50; --accent: #b7bcff; --tint: #333655; --good: #91d6bb; }
+.desk-header { min-height: 3.75rem; background: var(--paper); border-bottom: 1px solid var(--line); }
+.brand-mark { color: var(--accent); } .desk-muted, .desk-divider { color: var(--muted); }
+.desk-label { font: 600 .75rem/1.5 'Segoe UI', sans-serif; text-transform: uppercase; color: var(--muted); }
+.desk-icon, .desk-action { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: .375rem; }
+.desk-icon { width: 2.5rem; height: 2.5rem; flex-shrink: 0; }
+.desk-action { padding: .6rem 1rem; font-weight: 600; }
+.workspace button:disabled { opacity: .5; cursor: not-allowed; }
+.desk-icon:hover:not(:disabled), .desk-action:hover:not(:disabled) { background: var(--tint); }
+.desk-primary, .desk-primary:hover:not(:disabled) { background: #4146b5; color: #fff; }
+.workspace :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.desk-line { border-color: var(--line); } .desk-paper { background: var(--paper); }
+.desk-title { font-family: Cambria, Georgia, serif; font-weight: 500; line-height: 1.15; }
+.drop-area { background: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--line) 15%, transparent) 7px 8px), var(--paper); border: 1px dashed var(--muted); border-radius: .375rem; }
+.drop-area:hover, .drop-active { border-color: var(--accent); background-color: var(--tint); }
+.chat-copy { overflow-wrap: anywhere; } .chat-copy > * + * { margin-top: .65rem; }
+.chat-copy ul, .chat-copy ol { padding-left: 1.4rem; } .chat-copy ul { list-style: disc; } .chat-copy ol { list-style: decimal; }
+.chat-copy pre { overflow-x: auto; } .chat-copy :is(h1,h2,h3,h4) { font-weight: 650; font-size: 1.05rem; } .chat-copy a { text-decoration: underline; }

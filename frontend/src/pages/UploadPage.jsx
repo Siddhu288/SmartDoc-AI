@@ -1,36 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
-import { Box, Button, IconButton, LinearProgress, Typography } from '@mui/material';
-import { ArrowBack, ArrowForward, CloudUploadOutlined, Close, InsertDriveFileOutlined } from '@mui/icons-material';
+import { useState } from 'react';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined';
+import Close from '@mui/icons-material/Close';
+import InsertDriveFileOutlined from '@mui/icons-material/InsertDriveFileOutlined';
 import { useDropzone } from 'react-dropzone';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import api from '../api';
-
-const acceptedTypes = {
-  'application/pdf': ['.pdf'],
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
-  'text/plain': ['.txt'],
-};
+import { acceptedTypes, collectionKey, formatSize, uploadFiles } from '../api';
+import Workspace from '../components/Workspace';
 
 export default function UploadPage() {
   const navigate = useNavigate();
   const [files, setFiles] = useState([]);
   const [stage, setStage] = useState('idle');
   const [progress, setProgress] = useState(0);
-  const reset = useRef(null);
   const busy = stage !== 'idle';
-
-  useEffect(() => {
-    reset.current ??= api.delete('/api/v1/delete_collection').then(() => true, () => false);
-  }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: acceptedTypes,
     disabled: busy,
     onDrop(accepted, rejected) {
-      setFiles(previous => [...previous, ...accepted]);
-      if (rejected.length) toast.error('Choose PDF, DOCX or TXT files.');
+      if (rejected.length) toast.error('Choose PDF, DOCX or TXT files up to 20 MiB each.');
+      const next = [...new Map([...files, ...accepted].map(file => [`${file.name}:${file.size}:${file.lastModified}`, file])).values()];
+      if (next.length > 5) return toast.error('Choose up to five documents.');
+      setFiles(next);
     },
+    maxSize: 20 * 1048576,
   });
 
   async function upload() {
@@ -38,59 +33,41 @@ export default function UploadPage() {
     setProgress(0);
     setStage('Preparing');
     try {
-      if (!(await reset.current)) {
-        reset.current = null;
-        await api.delete('/api/v1/delete_collection');
-        reset.current = Promise.resolve(true);
-      }
-      const body = new FormData();
-      files.forEach(file => body.append('files', file));
+      const collection = crypto.randomUUID();
       setStage('Uploading');
-      await api.post('/api/v1/upload', body, {
-        onUploadProgress({ loaded, total }) {
+      const receipt = await uploadFiles(files, collection, ({ loaded, total }) => {
           if (!total) return;
           setProgress(100 * loaded / total);
           if (loaded >= total) setStage('Indexing');
-        },
       });
+      sessionStorage.setItem(collectionKey, collection);
+      sessionStorage.setItem('smartdoc.receipt', JSON.stringify(receipt));
       navigate('/chat');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Upload failed. Please try again.');
+      toast.error(error.message);
     } finally {
       setStage('idle');
     }
   }
 
   return (
-    <Box component="main" sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default', color: 'text.primary' }}>
-      <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: { xs: 2, sm: 4 }, height: { xs: 48, sm: 56 }, flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}>
-        <IconButton title="Back to home" aria-label="Back to home" onClick={() => navigate('/')}><ArrowBack /></IconButton>
-        <Typography fontWeight={700}>SmartDoc AI</Typography>
-      </Box>
-      <Box sx={{ width: '100%', maxWidth: 720, mx: 'auto', p: { xs: 2, sm: 3 }, boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'auto auto auto minmax(0, 1fr) auto', gap: { xs: 1, sm: 2 }, '@media (max-height: 480px)': { py: 1, gap: 0.5 } }}>
-        <Typography component="h1" variant="h4" fontWeight={700} sx={{ fontSize: { xs: 24, sm: 32 } }}>Upload documents</Typography>
-        <Box {...getRootProps({ role: 'button', 'aria-label': 'Choose documents' })} sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1.5, p: 1, height: 'clamp(54px, 17dvh, 132px)', boxSizing: 'border-box', border: '2px dashed', borderColor: isDragActive ? 'primary.main' : 'divider', borderRadius: 2, bgcolor: isDragActive ? 'action.selected' : 'action.hover', cursor: busy ? 'default' : 'pointer', '&:focus-visible': { outline: '2px solid currentColor' } }}>
-          <input {...getInputProps()} />
-          <CloudUploadOutlined color="primary" fontSize="large" />
-          <Box><Typography fontWeight={600}>{isDragActive ? 'Drop documents here' : 'Choose or drop files'}</Typography><Typography variant="caption" color="text.secondary">PDF, DOCX, TXT</Typography></Box>
-        </Box>
-        <Typography component="h2" variant="subtitle2">Selected files ({files.length})</Typography>
-        <Box component="ul" aria-label="Selected files" sx={{ m: 0, p: 0, overflowY: 'auto', minHeight: 0 }}>
-          {files.map((file, index) => (
-            <Box component="li" key={`${file.name}-${index}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderBottom: 1, borderColor: 'divider' }}>
-              <InsertDriveFileOutlined color="action" /><Typography noWrap title={file.name} sx={{ flex: 1 }}>{file.name}</Typography>
-              <Typography variant="caption" color="text.secondary">{Math.ceil(file.size / 1024)} KB</Typography>
-              <IconButton aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => setFiles(previous => previous.filter((_, position) => position !== index))}><Close fontSize="small" /></IconButton>
-            </Box>
-          ))}
-        </Box>
-        <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1 }}>
-          {busy && <LinearProgress aria-label={stage} variant={stage === 'Uploading' ? 'determinate' : 'indeterminate'} value={progress} sx={{ mb: 1 }} />}
-          <Button fullWidth variant="contained" disabled={busy || !files.length} endIcon={!busy && <ArrowForward />} onClick={upload}>
-            <span role="status">{busy ? `${stage} documents...` : 'Upload & continue'}</span>
-          </Button>
-        </Box>
-      </Box>
-    </Box>
+    <Workspace section="Intake">
+      <section className="mx-auto w-full max-w-3xl overflow-auto px-5 py-8 sm:px-8 sm:py-14">
+        <h1 className="desk-title mb-7 text-4xl sm:text-5xl">Upload documents</h1>
+        <div {...getRootProps({ role: 'button', 'aria-label': 'Choose documents' })} className={`drop-area flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 px-4 py-6 text-center ${isDragActive ? 'drop-active' : ''}`}>
+          <input {...getInputProps()} /><UploadFileOutlined className="brand-mark" fontSize="large" />
+          <strong>{isDragActive ? 'Drop documents here' : 'Choose or drop files'}</strong>
+          <span className="desk-muted text-sm">PDF, DOCX or TXT · 20 MiB per file</span>
+        </div>
+        <header className="desk-line mt-8 flex items-baseline justify-between border-b pb-2"><h2 className="desk-label">Selected files</h2><span className="desk-muted text-sm">{files.length} / 5</span></header>
+        <ul aria-label="Selected files">{files.map((file, index) => <li className="desk-line flex items-center gap-3 border-b py-2" key={`${file.name}:${index}`}>
+          <InsertDriveFileOutlined className="desk-muted" /><span className="min-w-0 flex-1 break-all">{file.name}</span><small>{formatSize(file.size)}</small>
+          <button className="desk-icon" title="Remove file" aria-label={`Remove ${file.name}`} disabled={busy} onClick={() => setFiles(files.filter((_, position) => position !== index))}><Close fontSize="small" /></button>
+        </li>)}</ul>
+        {!files.length && <p className="desk-muted py-4 text-sm">No files selected.</p>}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3"><span className="desk-muted text-sm" role="status">{busy ? stage === 'Indexing' ? 'Indexing document text…' : `Uploading ${Math.round(progress)}%` : files.length ? formatSize(files.reduce((total,file) => total + file.size, 0)) : ''}</span>
+          <button className="desk-action desk-primary" onClick={upload} disabled={busy || !files.length}>Open document chat <ArrowForward fontSize="small" /></button></div>
+      </section>
+    </Workspace>
   );
 }
