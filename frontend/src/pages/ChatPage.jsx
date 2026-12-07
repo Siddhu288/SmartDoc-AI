@@ -16,72 +16,49 @@ import {
 const ChatPage = () => {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(null);
 
   const handleSendMessage = async () => {
-    if (input.trim() === "") return;
+    if (loading || input.trim() === "") return;
 
     const userMessage = { sender: "user", text: input };
     setMessages((prevMessages) => [...prevMessages, userMessage]);
     setInput("");
-    setLoading(true);
-
-    try {
-      const response = await api.post("/api/v1/qa", { query: input });
-      const aiMessage = { sender: "ai", text: response.data.answer };
-      setMessages((prevMessages) => [...prevMessages, aiMessage]);
-    } catch (error) {
-      console.error("Error sending message:", error);
-      const errorMessage = {
-        sender: "ai",
-        text: "Sorry, I couldn't process that. Please try again.",
-      };
-      setMessages((prevMessages) => [...prevMessages, errorMessage]);
-    } finally {
-      setLoading(false);
-    }
+    await receiveReply('qa', { query: input, stream: true });
   };
 
-  const handleSummarize = async () => {
-    setLoading(true);
+  async function receiveReply(action, body) {
+    if (loading) return;
+    setLoading(action);
+    setMessages(previous => [...previous, { sender: 'ai', text: action === 'qa' ? 'Finding an answer...' : 'Summarizing...' }]);
+    const show = text => setMessages(previous => [...previous.slice(0, -1), { sender: 'ai', text }]);
+    let reply = '';
     try {
-      const BACKEND_URL =
-        window.location.hostname === "localhost"
-          ? "http://localhost:8000"
-          : "https://smartdoc-ai-4xyh.onrender.com";
-
-      const response = await fetch(`${BACKEND_URL}/api/v1/summarize`, {
+      const response = await fetch(`${api.defaults.baseURL}/api/v1/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ collection_name: "docubot_collection" }),
+        body: JSON.stringify(body),
       });
-
-      if (!response.body) throw new Error("No response body");
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-
-      let partialSummary = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        partialSummary += chunk;
-        setMessages((prevMessages) => [
-          ...prevMessages.slice(0, -1),
-          { sender: "ai", text: `Summary: ${partialSummary}` },
-        ]);
+      if (!response.ok || !response.body) throw new Error(`Request failed (${response.status})`);
+      if (response.headers.get('content-type')?.includes('application/json')) {
+        reply = (await response.json()).answer;
+      } else {
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          reply += value;
+          show(reply);
+        }
       }
+      show(reply || 'No response was returned. Please try again.');
     } catch (error) {
-      console.error("Error summarizing document:", error);
-      setMessages((prevMessages) => [
-        ...prevMessages,
-        { sender: "ai", text: "Sorry, I couldn't summarize the document." },
-      ]);
+      console.error('Document request failed:', error);
+      show(reply ? `${reply}\n\nResponse interrupted. Please try again.` : 'Could not get a response. Please try again.');
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
-  };
+  }
 
   return (
   
@@ -94,9 +71,8 @@ const ChatPage = () => {
               </Typography>
               <Button
                 variant="contained"
-                color="danger"
-                onClick={handleSummarize}
-                disabled={loading}
+                onClick={() => receiveReply('summarize', {})}
+                disabled={Boolean(loading)}
                 sx={{
                   backgroundColor: "#383F94", // background
                   color: "white", // text color
@@ -109,7 +85,7 @@ const ChatPage = () => {
                   },
                 }}
               >
-                {loading ? "Summarizing..." : "Summarize"}
+                {loading === 'summarize' ? "Summarizing..." : "Summarize"}
               </Button>
             </Toolbar>
           </AppBar>
@@ -142,7 +118,7 @@ const ChatPage = () => {
                 if (e.key === "Enter") handleSendMessage();
               }}
               fullWidth
-              disabled={loading}
+              disabled={Boolean(loading)}
             />
 
             {/* + Button to select files */}
@@ -161,7 +137,7 @@ const ChatPage = () => {
 
             <Button
               onClick={handleSendMessage}
-              disabled={loading}
+              disabled={Boolean(loading)}
               variant="contained"
               sx={{
                 width: "100px",
@@ -173,7 +149,7 @@ const ChatPage = () => {
                 },
               }}
             >
-              {loading ? "Sending..." : "Send"}
+              {loading === 'qa' ? "Sending..." : "Send"}
             </Button>
           </Container>
         </Box>

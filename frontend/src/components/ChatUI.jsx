@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Typography, Paper } from '@mui/material';
+import Markdown from 'react-markdown';
 
 const ChatUI = ({ messages }) => {
   const containerRef = React.useRef(null);
@@ -28,7 +29,8 @@ const ChatUI = ({ messages }) => {
           key={idx}
           sx={{
             alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
-            maxWidth: '75%',
+            maxWidth: { xs: '94%', sm: '75%' },
+            minWidth: 0,
           }}
         >
           <Paper
@@ -49,52 +51,18 @@ const ChatUI = ({ messages }) => {
                   },
                 }}
               >
-            <Typography
-              variant="body1"
-              component="span"
-              sx={{
-                whiteSpace: 'pre-wrap',
-                color: msg.sender === 'user' ? 'common.white' : 'text.white',
-              }}
-            >
-              {formatMessage(msg.text)}
-            </Typography>
+            {msg.sender === 'user' ? (
+              <Typography sx={{ whiteSpace: 'pre-wrap' }}>{msg.text}</Typography>
+            ) : (
+              <Box sx={{ lineHeight: 1.55, '& > * + *': { mt: 1 }, '& :is(h1,h2,h3,h4,h5,h6)': { fontSize: '1.1rem', fontWeight: 700 }, '& ul, & ol': { pl: 3 }, '& ul': { listStyle: 'disc' }, '& ol': { listStyle: 'decimal' }, '& pre': { overflowX: 'auto', p: 1, bgcolor: 'rgba(0,0,0,0.15)' } }}>
+                <Markdown skipHtml>{msg.text}</Markdown>
+              </Box>
+            )}
           </Paper>
         </Box>
       ))}
     </Box>
   );
 };
-
-// Basic formatter: supports **bold**, *italic*, `inline code`
-function formatMessage(text) {
-  if (!text) return '';
-
-  return text
-    .split(/(\*\*.*?\*\*|\*.*?\*|`.*?`)/g) // split by formatting tokens
-    .map((part, idx) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return <strong key={idx}>{part.slice(2, -2)}</strong>;
-      } else if (part.startsWith('*') && part.endsWith('*')) {
-        return <em key={idx}>{part.slice(1, -1)}</em>;
-      } else if (part.startsWith('`') && part.endsWith('`')) {
-        return (
-          <Box
-            key={idx}
-            component="code"
-            sx={{
-              backgroundColor: 'grey.200',
-              borderRadius: 0.5,
-              px: 0.5,
-              color: 'grey.900',
-            }}
-          >
-            {part.slice(1, -1)}
-          </Box>
-        );
-      }
-      return part;
-    });
-}
 
 export default ChatUI;

@@ -1,8 +1,7 @@
-from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
-from langchain.chains import RetrievalQA
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import Chroma
-from io import BytesIO
+from typing import BinaryIO
 from docx import Document as DocxDocument
 from PyPDF2 import PdfReader
 from langchain.docstore.document import Document
@@ -12,10 +11,9 @@ from db.chroma_store import get_chroma_client
 
 load_dotenv()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "gemini-3-flash-preview")
 EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-embedding-001")
 
-def load_document(file_stream: BytesIO, file_extension: str):
+def load_document(file_stream: BinaryIO, file_extension: str):
     docs = []
 
     if file_extension == "txt":
@@ -43,8 +41,8 @@ def load_document(file_stream: BytesIO, file_extension: str):
 
 def split_documents(documents):
     text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=200
+        chunk_size=1800,
+        chunk_overlap=160
     )
     return text_splitter.split_documents(documents)
 
@@ -64,17 +62,8 @@ def create_embeddings_and_store(documents, collection_name: str):
     )
     return vector_store
 
-def get_rag_chain(collection_name: str):
-    # embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
+def retrieve_documents(query: str, collection_name: str):
     embeddings = GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL, google_api_key=GEMINI_API_KEY)
     client = get_chroma_client()
     vector_store = Chroma(client=client, collection_name=collection_name, embedding_function=embeddings)
-    
-    llm = ChatGoogleGenerativeAI(model=SUMMARY_MODEL, temperature=0.5, google_api_key=GEMINI_API_KEY)
-    qa_chain = RetrievalQA.from_chain_type(
-        llm=llm,
-        chain_type="stuff",
-        retriever=vector_store.as_retriever()
-    )
-    # print(qa_chain)
-    return qa_chain
+    return vector_store.similarity_search(query, k=4)

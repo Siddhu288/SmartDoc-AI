@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from services.rag import get_rag_chain
+from services.rag import retrieve_documents
 from db.chroma_store import get_chroma_client
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from langchain_google_genai import ChatGoogleGenerativeAI
 import os
 
@@ -12,16 +12,13 @@ QA_MODEL = os.getenv("QA_MODEL", "gemini-2.5-flash-lite")
 class QueryRequest(BaseModel):
     query: str
     collection_name: str = "docubot_collection"
+    stream: bool = False
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 @router.post("/qa")
-async def answer_question(request: QueryRequest):
+def answer_question(request: QueryRequest):
     try:
-        # 1️⃣ Get retriever from RetrievalQA
-        qa_chain = get_rag_chain(request.collection_name)
-        retriever = qa_chain.retriever
-
         # Handle delete intent
         if "close" in request.query.lower():
             client = get_chroma_client()
@@ -29,7 +26,7 @@ async def answer_question(request: QueryRequest):
             return {"answer": "✅ Collection deleted"}
 
         # 2️⃣ Retrieve documents
-        docs = retriever.get_relevant_documents(request.query)
+        docs = retrieve_documents(request.query, request.collection_name)
         print("🔍 Retrieved docs:", len(docs))
 
         if not docs:
@@ -61,7 +58,14 @@ Answer:
             google_api_key=GEMINI_API_KEY
         )
 
-        # 6️⃣ Invoke LLM
+        if request.stream:
+            def answer_chunks():
+                for chunk in llm.stream(prompt):
+                    if chunk.content:
+                        yield chunk.content
+
+            return StreamingResponse(answer_chunks(), media_type="text/plain", headers={"Cache-Control": "no-store"})
+
         response = llm.invoke(prompt)
 
         return JSONResponse(
